@@ -27,3 +27,7 @@ export function getHoldings() {
 export function getTrades(limit = 20) {
   return api.get(`/stock/trades?limit=${limit}`)
 }
+
+export function getLeaderboard(limit = 5) {
+  return api.get(`/stock/leaderboard?limit=${limit}`)
+}
