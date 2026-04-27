@@ -152,38 +152,6 @@
           </div>
         </div>
 
-        <div class="card leaderboard-card">
-          <h3>🏆 排行榜</h3>
-          <div class="leaderboard-list">
-            <div
-              v-for="(entry, index) in leaderboard"
-              :key="entry.rank"
-              class="leaderboard-item"
-              :class="`rank-${entry.rank}`"
-            >
-              <div class="leaderboard-rank">
-                <span v-if="entry.rank <= 3" class="rank-medal">
-                  {{ entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉' }}
-                </span>
-                <span v-else class="rank-number">{{ entry.rank }}</span>
-              </div>
-              <div class="leaderboard-info">
-                <div class="leaderboard-username">{{ entry.username }}</div>
-                <div class="leaderboard-detail">
-                  余额: ¥{{ entry.balance.toFixed(2) }} | 持仓: ¥{{ entry.holdings_value.toFixed(2) }}
-                </div>
-              </div>
-              <div class="leaderboard-net">
-                <span class="net-label">净资产</span>
-                <span class="net-value">¥{{ entry.net_asset.toFixed(2) }}</span>
-              </div>
-            </div>
-            <div v-if="leaderboard.length === 0" class="no-leaderboard">
-              暂无排行数据
-            </div>
-          </div>
-        </div>
-
         <div class="card trades-card">
           <h3>📝 交易记录</h3>
           <div class="trades-list">
@@ -211,6 +179,40 @@
         </div>
       </div>
     </main>
+
+    <section class="bottom-section">
+      <div class="card leaderboard-card">
+        <h3>🏆 排行榜</h3>
+        <div class="leaderboard-list">
+          <div
+            v-for="(entry, index) in leaderboard"
+            :key="entry.rank"
+            class="leaderboard-item"
+            :class="`rank-${entry.rank}`"
+          >
+            <div class="leaderboard-rank">
+              <span v-if="entry.rank <= 3" class="rank-medal">
+                {{ entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉' }}
+              </span>
+              <span v-else class="rank-number">{{ entry.rank }}</span>
+            </div>
+            <div class="leaderboard-info">
+              <div class="leaderboard-username">{{ entry.username }}</div>
+              <div class="leaderboard-detail">
+                余额: ¥{{ entry.balance.toFixed(2) }} | 持仓: ¥{{ entry.holdings_value.toFixed(2) }}
+              </div>
+            </div>
+            <div class="leaderboard-net">
+              <span class="net-label">净资产</span>
+              <span class="net-value">¥{{ entry.net_asset.toFixed(2) }}</span>
+            </div>
+          </div>
+          <div v-if="leaderboard.length === 0" class="no-leaderboard">
+            暂无排行数据
+          </div>
+        </div>
+      </div>
+    </section>
 
     <div v-if="toast.message" class="toast" :class="toast.type">
       {{ toast.message }}
@@ -574,8 +576,14 @@ watch(holdings, (newHoldings) => {
   margin: 20px auto;
   padding: 0 20px;
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: 2fr 320px;
   gap: 20px;
+}
+
+.bottom-section {
+  max-width: 1400px;
+  margin: 0 auto 20px;
+  padding: 0 20px;
 }
 
 .card {
@@ -848,50 +856,62 @@ watch(holdings, (newHoldings) => {
   font-size: 14px;
 }
 
-.leaderboard-card {
-  margin-bottom: 20px;
+.bottom-section .leaderboard-card {
+  margin-bottom: 0;
 }
 
 .leaderboard-list {
-  max-height: 280px;
-  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  max-height: none;
+  overflow-y: visible;
 }
 
 .leaderboard-item {
   display: flex;
   align-items: center;
-  padding: 12px;
-  border-bottom: 1px solid #ebeef5;
+  padding: 16px;
+  border-radius: 8px;
+  border-bottom: none;
   gap: 12px;
+  background-color: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: transform 0.2s, box-shadow 0.2s;
 }
 
-.leaderboard-item:last-child {
-  border-bottom: none;
+.leaderboard-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .leaderboard-item.rank-1 {
   background: linear-gradient(135deg, #fff7e6 0%, #ffe7ba 100%);
+  border: 1px solid #e6a23c;
 }
 
 .leaderboard-item.rank-2 {
   background: linear-gradient(135deg, #f5f7fa 0%, #e4e7ed 100%);
+  border: 1px solid #909399;
 }
 
 .leaderboard-item.rank-3 {
   background: linear-gradient(135deg, #fdf6ec 0%, #f3e1c9 100%);
+  border: 1px solid #d4a76a;
 }
 
 .leaderboard-rank {
-  width: 36px;
+  width: 40px;
   text-align: center;
+  flex-shrink: 0;
 }
 
 .rank-medal {
-  font-size: 20px;
+  font-size: 24px;
 }
 
 .rank-number {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: bold;
   color: #909399;
 }
@@ -902,37 +922,39 @@ watch(holdings, (newHoldings) => {
 }
 
 .leaderboard-username {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   color: #303133;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .leaderboard-detail {
-  font-size: 11px;
+  font-size: 12px;
   color: #909399;
 }
 
 .leaderboard-net {
   text-align: right;
-  min-width: 80px;
+  min-width: 90px;
+  flex-shrink: 0;
 }
 
 .net-label {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: #909399;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 
 .net-value {
   display: block;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
   color: #409eff;
 }
 
 .no-leaderboard {
+  grid-column: 1 / -1;
   text-align: center;
   padding: 40px;
   color: #909399;
@@ -980,6 +1002,10 @@ watch(holdings, (newHoldings) => {
     grid-template-columns: 1fr 1fr;
     gap: 20px;
   }
+  
+  .leaderboard-list {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
 }
 
 @media (max-width: 768px) {
@@ -1002,6 +1028,10 @@ watch(holdings, (newHoldings) => {
   }
   
   .right-section {
+    grid-template-columns: 1fr;
+  }
+  
+  .leaderboard-list {
     grid-template-columns: 1fr;
   }
 }
