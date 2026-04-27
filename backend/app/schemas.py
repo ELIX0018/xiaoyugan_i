@@ -64,6 +64,7 @@ class TradeRecordBase(BaseModel):
 
 class TradeRecordResponse(TradeRecordBase):
     id: int
+    username: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -76,6 +77,14 @@ class UserHoldings(BaseModel):
     shares: int
     current_price: float
     market_value: float
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    username: str
+    balance: float
+    holdings_value: float
+    net_asset: float
 
 
 class TradeRequest(BaseModel):
