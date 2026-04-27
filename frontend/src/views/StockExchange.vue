@@ -199,7 +199,14 @@
             <div class="leaderboard-info">
               <div class="leaderboard-username">{{ entry.username }}</div>
               <div class="leaderboard-detail">
-                余额: ¥{{ entry.balance.toFixed(2) }} | 持仓: ¥{{ entry.holdings_value.toFixed(2) }}
+                <div class="detail-item">
+                  <span class="detail-label">余额:</span>
+                  <span class="detail-value">¥{{ entry.balance.toFixed(2) }}</span>
+                </div>
+                <div class="detail-item">
+                  <span class="detail-label">持仓:</span>
+                  <span class="detail-value">¥{{ entry.holdings_value.toFixed(2) }}</span>
+                </div>
               </div>
             </div>
             <div class="leaderboard-net">
@@ -931,6 +938,24 @@ watch(holdings, (newHoldings) => {
 .leaderboard-detail {
   font-size: 12px;
   color: #909399;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detail-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.detail-label {
+  color: #909399;
+}
+
+.detail-value {
+  color: #606266;
+  font-weight: 500;
 }
 
 .leaderboard-net {
