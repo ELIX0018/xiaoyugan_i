@@ -6,7 +6,7 @@ from ..database import get_db
 from ..models import User, Stock, PriceHistory, TradeRecord, UserStock
 from ..schemas import (
     StockInfo, PriceHistoryPoint, OrderBook, 
-    TradeRecordResponse, UserHoldings, TradeRequest
+    TradeRecordResponse, UserHoldings, TradeRequest, LeaderboardEntry
 )
 from ..routers.auth import get_current_user
 from ..trading_service import (
@@ -126,8 +126,74 @@ def get_user_trades(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    trades = db.query(TradeRecord).filter(
-        TradeRecord.user_id == current_user.id
+    from ..trading_service import VIRTUAL_USER_NAME
+    
+    trades = db.query(TradeRecord, User.username).join(
+        User, TradeRecord.user_id == User.id
+    ).filter(
+        User.username != VIRTUAL_USER_NAME
     ).order_by(TradeRecord.executed_at.desc()).limit(limit).all()
     
-    return trades
+    result = []
+    for trade, username in trades:
+        trade_response = TradeRecordResponse(
+            id=trade.id,
+            stock_id=trade.stock_id,
+            trade_type=trade.trade_type,
+            shares=trade.shares,
+            price=trade.price,
+            total_amount=trade.total_amount,
+            executed_at=trade.executed_at,
+            username=username
+        )
+        result.append(trade_response)
+    
+    return result
+
+
+@router.get("/leaderboard", response_model=List[LeaderboardEntry])
+def get_leaderboard(
+    limit: int = 5,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    from ..trading_service import VIRTUAL_USER_NAME
+    
+    stock = get_or_create_stock(db)
+    current_price = stock.current_price
+    
+    users = db.query(User).filter(
+        User.username != VIRTUAL_USER_NAME
+    ).all()
+    
+    leaderboard_data = []
+    for user in users:
+        holdings = db.query(UserStock).filter(
+            UserStock.user_id == user.id,
+            UserStock.stock_id == stock.id
+        ).first()
+        
+        holdings_shares = holdings.shares if holdings else 0
+        holdings_value = holdings_shares * current_price
+        net_asset = user.balance + holdings_value
+        
+        leaderboard_data.append({
+            "username": user.username,
+            "balance": user.balance,
+            "holdings_value": holdings_value,
+            "net_asset": net_asset
+        })
+    
+    leaderboard_data.sort(key=lambda x: x["net_asset"], reverse=True)
+    
+    result = []
+    for i, entry in enumerate(leaderboard_data[:limit]):
+        result.append(LeaderboardEntry(
+            rank=i + 1,
+            username=entry["username"],
+            balance=entry["balance"],
+            holdings_value=entry["holdings_value"],
+            net_asset=entry["net_asset"]
+        ))
+    
+    return result

@@ -152,8 +152,40 @@
           </div>
         </div>
 
+        <div class="card leaderboard-card">
+          <h3>🏆 排行榜</h3>
+          <div class="leaderboard-list">
+            <div
+              v-for="(entry, index) in leaderboard"
+              :key="entry.rank"
+              class="leaderboard-item"
+              :class="`rank-${entry.rank}`"
+            >
+              <div class="leaderboard-rank">
+                <span v-if="entry.rank <= 3" class="rank-medal">
+                  {{ entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : '🥉' }}
+                </span>
+                <span v-else class="rank-number">{{ entry.rank }}</span>
+              </div>
+              <div class="leaderboard-info">
+                <div class="leaderboard-username">{{ entry.username }}</div>
+                <div class="leaderboard-detail">
+                  余额: ¥{{ entry.balance.toFixed(2) }} | 持仓: ¥{{ entry.holdings_value.toFixed(2) }}
+                </div>
+              </div>
+              <div class="leaderboard-net">
+                <span class="net-label">净资产</span>
+                <span class="net-value">¥{{ entry.net_asset.toFixed(2) }}</span>
+              </div>
+            </div>
+            <div v-if="leaderboard.length === 0" class="no-leaderboard">
+              暂无排行数据
+            </div>
+          </div>
+        </div>
+
         <div class="card trades-card">
-          <h3>📝 我的交易记录</h3>
+          <h3>📝 交易记录</h3>
           <div class="trades-list">
             <div
               v-for="trade in trades"
@@ -161,6 +193,7 @@
               class="trade-item"
             >
               <div class="trade-header">
+                <span class="trade-username">👤 {{ trade.username }}</span>
                 <span class="trade-type" :class="trade.trade_type">
                   {{ trade.trade_type === 'buy' ? '买入' : '卖出' }}
                 </span>
@@ -192,7 +225,7 @@ import * as echarts from 'echarts'
 import { getCurrentUser } from '../api/auth'
 import {
   getStockInfo, getPriceHistory, getOrderBook,
-  buyStock, sellStock, getHoldings, getTrades
+  buyStock, sellStock, getHoldings, getTrades, getLeaderboard
 } from '../api/stock'
 import { removeToken } from '../utils/auth'
 
@@ -201,6 +234,8 @@ const router = useRouter()
 const chartRef = ref(null)
 let chartInstance = null
 let refreshInterval = null
+let chartRefreshInterval = null
+let leaderboardRefreshInterval = null
 
 const user = ref({ username: '', balance: 0 })
 const stockInfo = ref({
@@ -215,6 +250,7 @@ const orderBook = ref({ bids: [], asks: [] })
 const priceHistory = ref([])
 const previousPrice = ref(null)
 const trades = ref([])
+const leaderboard = ref([])
 
 const buyShares = ref(1)
 const sellShares = ref(1)
@@ -273,15 +309,19 @@ const initChart = () => {
   }
 }
 
+const MAX_CHART_POINTS = 20
+
 const updateChart = () => {
   if (!chartInstance) return
 
-  const times = priceHistory.value.map(h => {
+  const displayData = priceHistory.value.slice(-MAX_CHART_POINTS)
+  
+  const times = displayData.map(h => {
     const date = new Date(h.recorded_at)
     return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   })
   
-  const prices = priceHistory.value.map(h => h.price)
+  const prices = displayData.map(h => h.price)
 
   const option = {
     grid: {
@@ -337,13 +377,14 @@ const updateChart = () => {
 
 const fetchAllData = async () => {
   try {
-    const [userData, stockData, holdingsData, orderBookData, historyData, tradesData] = await Promise.all([
+    const [userData, stockData, holdingsData, orderBookData, historyData, tradesData, leaderboardData] = await Promise.all([
       getCurrentUser(),
       getStockInfo(),
       getHoldings(),
       getOrderBook(),
       getPriceHistory(),
-      getTrades(10)
+      getTrades(10),
+      getLeaderboard()
     ])
 
     previousPrice.value = stockInfo.value.current_price
@@ -354,6 +395,7 @@ const fetchAllData = async () => {
     orderBook.value = orderBookData
     priceHistory.value = historyData
     trades.value = tradesData
+    leaderboard.value = leaderboardData
 
     await nextTick()
     updateChart()
@@ -374,6 +416,25 @@ const fetchRealtimeData = async () => {
     orderBook.value = orderBookData
   } catch (error) {
     console.error('获取实时数据失败:', error)
+  }
+}
+
+const fetchChartData = async () => {
+  try {
+    const historyData = await getPriceHistory()
+    priceHistory.value = historyData
+    updateChart()
+  } catch (error) {
+    console.error('获取图表数据失败:', error)
+  }
+}
+
+const fetchLeaderboardData = async () => {
+  try {
+    const leaderboardData = await getLeaderboard()
+    leaderboard.value = leaderboardData
+  } catch (error) {
+    console.error('获取排行榜数据失败:', error)
   }
 }
 
@@ -431,12 +492,26 @@ onMounted(async () => {
     await fetchRealtimeData()
   }, 2000)
 
+  chartRefreshInterval = setInterval(async () => {
+    await fetchChartData()
+  }, 10000)
+
+  leaderboardRefreshInterval = setInterval(async () => {
+    await fetchLeaderboardData()
+  }, 10000)
+
   window.addEventListener('resize', handleResize)
 })
 
 onUnmounted(() => {
   if (refreshInterval) {
     clearInterval(refreshInterval)
+  }
+  if (chartRefreshInterval) {
+    clearInterval(chartRefreshInterval)
+  }
+  if (leaderboardRefreshInterval) {
+    clearInterval(leaderboardRefreshInterval)
   }
   if (chartInstance) {
     chartInstance.dispose()
@@ -724,6 +799,14 @@ watch(holdings, (newHoldings) => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.trade-username {
+  font-size: 12px;
+  color: #606266;
+  margin-right: auto;
 }
 
 .trade-type {
@@ -759,6 +842,97 @@ watch(holdings, (newHoldings) => {
 }
 
 .no-trades {
+  text-align: center;
+  padding: 40px;
+  color: #909399;
+  font-size: 14px;
+}
+
+.leaderboard-card {
+  margin-bottom: 20px;
+}
+
+.leaderboard-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.leaderboard-item {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  border-bottom: 1px solid #ebeef5;
+  gap: 12px;
+}
+
+.leaderboard-item:last-child {
+  border-bottom: none;
+}
+
+.leaderboard-item.rank-1 {
+  background: linear-gradient(135deg, #fff7e6 0%, #ffe7ba 100%);
+}
+
+.leaderboard-item.rank-2 {
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e7ed 100%);
+}
+
+.leaderboard-item.rank-3 {
+  background: linear-gradient(135deg, #fdf6ec 0%, #f3e1c9 100%);
+}
+
+.leaderboard-rank {
+  width: 36px;
+  text-align: center;
+}
+
+.rank-medal {
+  font-size: 20px;
+}
+
+.rank-number {
+  font-size: 16px;
+  font-weight: bold;
+  color: #909399;
+}
+
+.leaderboard-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.leaderboard-username {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+  margin-bottom: 4px;
+}
+
+.leaderboard-detail {
+  font-size: 11px;
+  color: #909399;
+}
+
+.leaderboard-net {
+  text-align: right;
+  min-width: 80px;
+}
+
+.net-label {
+  display: block;
+  font-size: 11px;
+  color: #909399;
+  margin-bottom: 2px;
+}
+
+.net-value {
+  display: block;
+  font-size: 14px;
+  font-weight: bold;
+  color: #409eff;
+}
+
+.no-leaderboard {
   text-align: center;
   padding: 40px;
   color: #909399;
