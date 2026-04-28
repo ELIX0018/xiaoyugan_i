@@ -393,7 +393,7 @@ import { getCurrentUser } from '../api/auth'
 import {
   getStockList, getStockInfo, getPriceHistory, getOrderBook,
   buyStock, sellStock, getHoldings, getAllHoldings, getTrades, getLeaderboard,
-  getUserHoldingsByUsername, generateFollowTradePlan, executeFollowTrade
+  getUserHoldingsByUsername, generateFollowTradePlan, executeFollowTrade as executeFollowTradeApi
 } from '../api/stock'
 import { removeToken } from '../utils/auth'
 
@@ -777,7 +777,7 @@ const executeFollowTrade = async () => {
   followPlanError.value = ''
   
   try {
-    const response = await executeFollowTrade(followPlanModal.value.target_username)
+    const response = await executeFollowTradeApi(followPlanModal.value.target_username)
     
     showToast(response.data.message, 'success')
     
