@@ -572,7 +572,7 @@ const updateChart = () => {
 const fetchStockList = async () => {
   try {
     const response = await getStockList()
-    stockList.value = response.data
+    stockList.value = response
     if (stockList.value.length > 0 && !selectedStockCode.value) {
       selectedStockCode.value = stockList.value[0].code
     }
@@ -599,13 +599,13 @@ const fetchAllData = async () => {
     previousPrice.value = stockInfo.value.current_price
     
     user.value = userData
-    stockInfo.value = stockData.data
-    holdings.value = holdingsData.data
-    orderBook.value = orderBookData.data
-    priceHistory.value = historyData.data
-    trades.value = tradesData.data
-    leaderboard.value = leaderboardData.data
-    allHoldings.value = allHoldingsData.data
+    stockInfo.value = stockData
+    holdings.value = holdingsData
+    orderBook.value = orderBookData
+    priceHistory.value = historyData
+    trades.value = tradesData
+    leaderboard.value = leaderboardData
+    allHoldings.value = allHoldingsData
 
     await nextTick()
     updateChart()
@@ -622,8 +622,8 @@ const fetchRealtimeData = async () => {
     ])
 
     previousPrice.value = stockInfo.value.current_price
-    stockInfo.value = stockData.data
-    orderBook.value = orderBookData.data
+    stockInfo.value = stockData
+    orderBook.value = orderBookData
   } catch (error) {
     console.error('获取实时数据失败:', error)
   }
@@ -632,7 +632,7 @@ const fetchRealtimeData = async () => {
 const fetchChartData = async () => {
   try {
     const historyData = await getPriceHistory(selectedStockCode.value)
-    priceHistory.value = historyData.data
+    priceHistory.value = historyData
     updateChart()
   } catch (error) {
     console.error('获取图表数据失败:', error)
@@ -645,8 +645,8 @@ const fetchLeaderboardData = async () => {
       getLeaderboard(),
       getAllHoldings()
     ])
-    leaderboard.value = leaderboardData.data
-    allHoldings.value = allHoldingsData.data
+    leaderboard.value = leaderboardData
+    allHoldings.value = allHoldingsData
   } catch (error) {
     console.error('获取排行榜数据失败:', error)
   }
@@ -662,10 +662,10 @@ const onStockChange = async () => {
     ])
 
     previousPrice.value = stockInfo.value.current_price
-    stockInfo.value = stockData.data
-    holdings.value = holdingsData.data
-    orderBook.value = orderBookData.data
-    priceHistory.value = historyData.data
+    stockInfo.value = stockData
+    holdings.value = holdingsData
+    orderBook.value = orderBookData
+    priceHistory.value = historyData
 
     await nextTick()
     updateChart()
@@ -718,10 +718,10 @@ const showUserHoldings = async (username) => {
     const response = await getUserHoldingsByUsername(username)
     userHoldingsModal.value = {
       show: true,
-      username: response.data.username,
-      balance: response.data.balance,
-      total_asset: response.data.total_asset,
-      holdings: response.data.holdings
+      username: response.username,
+      balance: response.balance,
+      total_asset: response.total_asset,
+      holdings: response.holdings
     }
   } catch (error) {
     const errMsg = error.response?.data?.detail || '获取用户持仓失败'
@@ -747,10 +747,10 @@ const generateFollowPlan = async () => {
     const response = await generateFollowTradePlan(userHoldingsModal.value.username)
     followPlanModal.value = {
       show: true,
-      target_username: response.data.target_username,
-      total_budget: response.data.total_budget,
-      total_cost: response.data.total_cost,
-      items: response.data.items
+      target_username: response.target_username,
+      total_budget: response.total_budget,
+      total_cost: response.total_cost,
+      items: response.items
     }
     closeUserHoldingsModal()
   } catch (error) {
@@ -779,10 +779,10 @@ const executeFollowTrade = async () => {
   try {
     const response = await executeFollowTradeApi(followPlanModal.value.target_username)
     
-    showToast(response.data.message, 'success')
+    showToast(response.message, 'success')
     
-    if (response.data.failed_trades && response.data.failed_trades.length > 0) {
-      const failedMsg = response.data.failed_trades.map(f => `${f.stock_code}: ${f.reason}`).join('; ')
+    if (response.failed_trades && response.failed_trades.length > 0) {
+      const failedMsg = response.failed_trades.map(f => `${f.stock_code}: ${f.reason}`).join('; ')
       followPlanError.value = `部分交易失败: ${failedMsg}`
     }
     
