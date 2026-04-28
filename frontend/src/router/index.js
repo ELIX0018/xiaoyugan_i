@@ -17,6 +17,18 @@ const routes = [
     name: 'StockExchange',
     component: () => import('../views/StockExchange.vue'),
     meta: { requiresAuth: true }
+  },
+  {
+    path: '/community',
+    name: 'Community',
+    component: () => import('../views/Community.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/community/topic/:id',
+    name: 'TopicDetail',
+    component: () => import('../views/TopicDetail.vue'),
+    meta: { requiresAuth: true }
   }
 ]
 
