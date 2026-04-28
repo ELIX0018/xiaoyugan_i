@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Float, DateTime, ForeignKey, Boolean, Text
 from sqlalchemy.orm import relationship
 
 from .database import Base
@@ -16,6 +16,8 @@ class User(Base):
     
     holdings = relationship("UserStock", back_populates="user")
     trades = relationship("TradeRecord", back_populates="user")
+    topics = relationship("Topic", back_populates="user")
+    comments = relationship("Comment", back_populates="user")
 
 
 class Stock(Base):
@@ -70,3 +72,36 @@ class TradeRecord(Base):
     
     user = relationship("User", back_populates="trades")
     stock = relationship("Stock", back_populates="trades")
+
+
+class Topic(Base):
+    __tablename__ = "topics"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    stock_id = Column(Integer, ForeignKey("stocks.id"), nullable=True)
+    title = Column(String(200))
+    content = Column(Text)
+    start_time = Column(DateTime, nullable=True)
+    end_time = Column(DateTime, nullable=True)
+    show_return_rate = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    
+    user = relationship("User", back_populates="topics")
+    comments = relationship("Comment", back_populates="topic")
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    topic_id = Column(Integer, ForeignKey("topics.id"))
+    parent_id = Column(Integer, ForeignKey("comments.id"), nullable=True)
+    content = Column(Text)
+    show_return_rate = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User", back_populates="comments")
+    topic = relationship("Topic", back_populates="comments")

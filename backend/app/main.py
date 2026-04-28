@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .database import engine, Base, SessionLocal
 from .models import User, Stock, PriceHistory
-from .routers import auth, stock
+from .routers import auth, stock, community
 from .trading_service import (
     get_or_create_virtual_user, get_all_stocks,
     record_price_history, virtual_trader_execute
@@ -110,6 +110,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(stock.router)
+app.include_router(community.router)
 
 
 @app.get("/")

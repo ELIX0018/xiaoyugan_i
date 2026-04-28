@@ -10,6 +10,7 @@
           <span class="balance">💵 余额: ¥{{ user.balance.toFixed(2) }}</span>
           <span class="holdings">📊 总持仓: ¥{{ totalHoldingsValue.toFixed(2) }}</span>
         </div>
+        <button class="btn btn-secondary btn-sm" @click="goToCommunity">💬 社区</button>
         <button class="btn btn-primary btn-sm" @click="logout">退出登录</button>
       </div>
     </header>
@@ -801,6 +802,10 @@ const executeFollowTrade = async () => {
   } finally {
     executingTrade.value = false
   }
+}
+
+const goToCommunity = () => {
+  router.push('/community')
 }
 
 const logout = () => {
