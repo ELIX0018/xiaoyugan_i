@@ -12,29 +12,39 @@ PRICE_FACTOR = 10.0
 
 ORDER_BOOK_SPREAD = 0.005
 
-TRADE_ACTIVITY = {
-    "buy_volume": 0,
-    "sell_volume": 0,
-    "last_update": None
-}
+STOCKS_CONFIG = [
+    {"name": "小鱼干概念股", "code": "XIAOYUGAN"},
+    {"name": "小笼包概念股", "code": "XIAOLONGBAO"},
+    {"name": "番茄炒蛋概念股", "code": "FANQIECHAODAN"}
+]
+
+TRADE_ACTIVITY = {}
+
+
+def get_or_init_stock_activity(stock_code: str) -> Dict:
+    global TRADE_ACTIVITY
+    if stock_code not in TRADE_ACTIVITY:
+        TRADE_ACTIVITY[stock_code] = {
+            "buy_volume": 0,
+            "sell_volume": 0,
+            "last_update": None
+        }
+    return TRADE_ACTIVITY[stock_code]
 
 
 def reset_trade_activity():
     global TRADE_ACTIVITY
-    TRADE_ACTIVITY = {
-        "buy_volume": 0,
-        "sell_volume": 0,
-        "last_update": None
-    }
+    TRADE_ACTIVITY = {}
 
 
-def add_trade_activity(is_buy: bool, shares: int):
+def add_trade_activity(stock_code: str, is_buy: bool, shares: int):
     global TRADE_ACTIVITY
+    activity = get_or_init_stock_activity(stock_code)
     if is_buy:
-        TRADE_ACTIVITY["buy_volume"] += shares
+        activity["buy_volume"] += shares
     else:
-        TRADE_ACTIVITY["sell_volume"] += shares
-    TRADE_ACTIVITY["last_update"] = datetime.utcnow()
+        activity["sell_volume"] += shares
+    activity["last_update"] = datetime.utcnow()
 
 
 def get_or_create_virtual_user(db: Session) -> User:
@@ -52,20 +62,40 @@ def get_or_create_virtual_user(db: Session) -> User:
     return user
 
 
-def get_or_create_stock(db: Session) -> Stock:
-    stock = db.query(Stock).filter(Stock.code == "XIAOYUGAN").first()
+def get_or_create_stock(db: Session, stock_code: str = None) -> Stock:
+    if stock_code is None:
+        stock_code = "XIAOYUGAN"
+    
+    stock = db.query(Stock).filter(Stock.code == stock_code).first()
     if not stock:
-        stock = Stock(
-            name="小鱼干概念股",
-            code="XIAOYUGAN",
-            current_price=STOCK_INIT_PRICE,
-            total_shares=STOCK_INIT_SHARES,
-            available_shares=STOCK_INIT_SHARES
-        )
+        stock_config = next((s for s in STOCKS_CONFIG if s["code"] == stock_code), None)
+        if stock_config:
+            stock = Stock(
+                name=stock_config["name"],
+                code=stock_config["code"],
+                current_price=STOCK_INIT_PRICE,
+                total_shares=STOCK_INIT_SHARES,
+                available_shares=STOCK_INIT_SHARES
+            )
+        else:
+            stock = Stock(
+                name="小鱼干概念股",
+                code="XIAOYUGAN",
+                current_price=STOCK_INIT_PRICE,
+                total_shares=STOCK_INIT_SHARES,
+                available_shares=STOCK_INIT_SHARES
+            )
         db.add(stock)
         db.commit()
         db.refresh(stock)
     return stock
+
+
+def get_all_stocks(db: Session) -> List[Stock]:
+    for stock_config in STOCKS_CONFIG:
+        get_or_create_stock(db, stock_config["code"])
+    
+    return db.query(Stock).order_by(Stock.id).all()
 
 
 def get_user_holdings(db: Session, user_id: int, stock_id: int) -> int:
@@ -122,14 +152,19 @@ def get_recent_trades_stats(db: Session, stock_id: int, limit: int = 20) -> Dict
     }
 
 
-def generate_order_book(db: Session, current_price: float, stock_id: int = None) -> Dict:
+def generate_order_book(db: Session, current_price: float, stock_code: str = None, stock_id: int = None) -> Dict:
     orders = {
         "bids": [],
         "asks": []
     }
     
-    activity_buy = TRADE_ACTIVITY["buy_volume"]
-    activity_sell = TRADE_ACTIVITY["sell_volume"]
+    if stock_code:
+        activity = get_or_init_stock_activity(stock_code)
+        activity_buy = activity["buy_volume"]
+        activity_sell = activity["sell_volume"]
+    else:
+        activity_buy = 0
+        activity_sell = 0
     
     db_buy = 0
     db_sell = 0
@@ -196,7 +231,7 @@ def buy_stock(db: Session, user_id: int, stock_id: int, shares: int) -> Tuple[bo
     
     update_user_holdings(db, user_id, stock_id, shares)
     
-    add_trade_activity(is_buy=True, shares=shares)
+    add_trade_activity(stock.code, is_buy=True, shares=shares)
     
     trade = TradeRecord(
         user_id=user_id,
@@ -241,7 +276,7 @@ def sell_stock(db: Session, user_id: int, stock_id: int, shares: int) -> Tuple[b
     
     update_user_holdings(db, user_id, stock_id, -shares)
     
-    add_trade_activity(is_buy=False, shares=shares)
+    add_trade_activity(stock.code, is_buy=False, shares=shares)
     
     trade = TradeRecord(
         user_id=user_id,
@@ -271,7 +306,9 @@ def record_price_history(db: Session, stock_id: int):
 
 def virtual_trader_execute(db: Session):
     virtual_user = get_or_create_virtual_user(db)
-    stock = get_or_create_stock(db)
+    all_stocks = get_all_stocks(db)
+    
+    stock = random.choice(all_stocks)
     
     is_buy = random.choice([True, False])
     shares = random.randint(10, 50)
@@ -288,3 +325,26 @@ def virtual_trader_execute(db: Session):
         buy_stock(db, virtual_user.id, stock.id, shares)
     else:
         sell_stock(db, virtual_user.id, stock.id, shares)
+
+
+def get_user_all_holdings(db: Session, user_id: int) -> List[Dict]:
+    holdings = db.query(UserStock, Stock).join(
+        Stock, UserStock.stock_id == Stock.id
+    ).filter(
+        UserStock.user_id == user_id,
+        UserStock.shares > 0
+    ).all()
+    
+    result = []
+    for holding, stock in holdings:
+        market_value = holding.shares * stock.current_price
+        result.append({
+            "stock_id": stock.id,
+            "stock_name": stock.name,
+            "stock_code": stock.code,
+            "shares": holding.shares,
+            "current_price": stock.current_price,
+            "market_value": market_value
+        })
+    
+    return result
