@@ -9,9 +9,9 @@ from sqlalchemy.orm import Session
 
 from .database import engine, Base, SessionLocal
 from .models import User, Stock, PriceHistory
-from .routers import auth, stock
+from .routers import auth, stock, community
 from .trading_service import (
-    get_or_create_virtual_user, get_or_create_stock,
+    get_or_create_virtual_user, get_all_stocks,
     record_price_history, virtual_trader_execute
 )
 
@@ -33,8 +33,9 @@ def run_scheduler():
         if current_time - last_price_record_time >= price_record_interval:
             try:
                 db = SessionLocal()
-                stock = get_or_create_stock(db)
-                record_price_history(db, stock.id)
+                stocks = get_all_stocks(db)
+                for stock in stocks:
+                    record_price_history(db, stock.id)
                 db.close()
                 last_price_record_time = current_time
                 print(f"[{datetime.now()}] 价格记录已更新")
@@ -63,21 +64,22 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         get_or_create_virtual_user(db)
-        stock = get_or_create_stock(db)
+        stocks = get_all_stocks(db)
         
-        history_count = db.query(PriceHistory).filter(
-            PriceHistory.stock_id == stock.id
-        ).count()
-        
-        if history_count == 0:
-            initial_history = PriceHistory(
-                stock_id=stock.id,
-                price=stock.current_price,
-                recorded_at=datetime.utcnow()
-            )
-            db.add(initial_history)
-            db.commit()
-            print("初始价格历史已创建")
+        for stock in stocks:
+            history_count = db.query(PriceHistory).filter(
+                PriceHistory.stock_id == stock.id
+            ).count()
+            
+            if history_count == 0:
+                initial_history = PriceHistory(
+                    stock_id=stock.id,
+                    price=stock.current_price,
+                    recorded_at=datetime.utcnow()
+                )
+                db.add(initial_history)
+                db.commit()
+                print(f"股票 {stock.name} 初始价格历史已创建")
     finally:
         db.close()
     
@@ -108,6 +110,7 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(stock.router)
+app.include_router(community.router)
 
 
 @app.get("/")
