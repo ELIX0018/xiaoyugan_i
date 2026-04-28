@@ -371,8 +371,8 @@ const initTrendChart = (topic) => {
     grid: {
       left: '8%',
       right: '4%',
-      bottom: '10%',
-      top: '10%'
+      bottom: '22%',
+      top: '8%'
     },
     tooltip: {
       trigger: 'axis',
@@ -384,8 +384,9 @@ const initTrendChart = (topic) => {
       type: 'category',
       data: times,
       axisLabel: {
-        rotate: 30,
-        fontSize: 10
+        rotate: 45,
+        fontSize: 10,
+        margin: 8
       }
     },
     yAxis: {
@@ -744,7 +745,7 @@ onMounted(async () => {
 
 .trend-chart {
   height: 150px;
-  margin-bottom: 12px;
+  margin-bottom: 20px;
 }
 
 .trend-summary {

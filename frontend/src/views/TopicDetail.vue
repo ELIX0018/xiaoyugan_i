@@ -171,7 +171,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { getCurrentUser } from '../api/auth'
@@ -241,16 +241,17 @@ const getReturnRateClass = (rate) => {
 }
 
 const initTrendChart = () => {
-  if (!topic.value || !topic.value.stock_trend || !trendChartRef.value) return
+  if (!topic.value || !topic.value.stock_trend) return
+  if (!trendChartRef.value) return
+  
+  const history = topic.value.stock_trend.price_history
+  if (!history || history.length === 0) return
   
   if (chartInstance) {
     chartInstance.dispose()
   }
   
   chartInstance = echarts.init(trendChartRef.value)
-  
-  const history = topic.value.stock_trend.price_history
-  if (!history || history.length === 0) return
   
   const times = history.map(h => {
     const date = new Date(h.recorded_at)
@@ -266,8 +267,8 @@ const initTrendChart = () => {
     grid: {
       left: '5%',
       right: '3%',
-      bottom: '12%',
-      top: '12%'
+      bottom: '20%',
+      top: '10%'
     },
     tooltip: {
       trigger: 'axis',
@@ -280,7 +281,8 @@ const initTrendChart = () => {
       data: times,
       axisLabel: {
         rotate: 45,
-        fontSize: 11
+        fontSize: 11,
+        margin: 8
       }
     },
     yAxis: {
@@ -313,6 +315,18 @@ const initTrendChart = () => {
   chartInstance.setOption(option)
 }
 
+watch(
+  () => topic.value?.stock_trend,
+  async (newVal) => {
+    if (newVal) {
+      await nextTick()
+      setTimeout(() => {
+        initTrendChart()
+      }, 100)
+    }
+  }
+)
+
 const loadTopic = async () => {
   const topicId = route.params.id
   if (!topicId) return
@@ -321,11 +335,6 @@ const loadTopic = async () => {
   try {
     topic.value = await getTopic(topicId)
     comments.value = await getComments(topicId, 50, 0)
-    
-    await nextTick()
-    if (topic.value.stock_trend) {
-      initTrendChart()
-    }
   } catch (error) {
     console.error('加载话题失败:', error)
     showToast('加载话题失败', 'error')
@@ -596,7 +605,7 @@ onUnmounted(() => {
 
 .trend-chart {
   height: 200px;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
 }
 
 .trend-summary {
