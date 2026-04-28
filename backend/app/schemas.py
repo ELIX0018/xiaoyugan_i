@@ -64,6 +64,7 @@ class TradeRecordBase(BaseModel):
 
 class TradeRecordResponse(TradeRecordBase):
     id: int
+    username: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -78,5 +79,50 @@ class UserHoldings(BaseModel):
     market_value: float
 
 
+class LeaderboardEntry(BaseModel):
+    rank: int
+    username: str
+    balance: float
+    holdings_value: float
+    net_asset: float
+
+
 class TradeRequest(BaseModel):
     shares: int
+    stock_code: Optional[str] = None
+
+
+class UserAllHoldings(BaseModel):
+    stock_id: int
+    stock_name: str
+    stock_code: str
+    shares: int
+    current_price: float
+    market_value: float
+    percentage: Optional[float] = None
+
+
+class UserHoldingsDetail(BaseModel):
+    username: str
+    balance: float
+    holdings: List[UserAllHoldings]
+    total_asset: float
+
+
+class FollowTradeItem(BaseModel):
+    stock_code: str
+    stock_name: str
+    shares: int
+    price: float
+    total_amount: float
+
+
+class FollowTradePlan(BaseModel):
+    target_username: str
+    total_budget: float
+    items: List[FollowTradeItem]
+    total_cost: float
+
+
+class FollowTradeRequest(BaseModel):
+    target_username: str
