@@ -8,7 +8,7 @@
         <div class="user-info">
           <span class="username">👤 {{ user.username }}</span>
           <span class="balance">💵 余额: ¥{{ user.balance.toFixed(2) }}</span>
-          <span class="holdings">📊 持股: {{ holdings.shares }}股</span>
+          <span class="holdings">📊 总持仓: ¥{{ totalHoldingsValue.toFixed(2) }}</span>
         </div>
         <button class="btn btn-primary btn-sm" @click="logout">退出登录</button>
       </div>
@@ -19,7 +19,13 @@
         <div class="card stock-info-card">
           <div class="stock-header">
             <div>
-              <h2>{{ stockInfo.name }}</h2>
+              <div class="stock-selector">
+                <select v-model="selectedStockCode" @change="onStockChange" class="stock-select">
+                  <option v-for="stock in stockList" :key="stock.code" :value="stock.code">
+                    {{ stock.name }} ({{ stock.code }})
+                  </option>
+                </select>
+              </div>
               <span class="stock-code">{{ stockInfo.code }}</span>
             </div>
             <div class="price-display">
@@ -53,7 +59,7 @@
         </div>
 
         <div class="card trade-card">
-          <h3>💱 交易操作</h3>
+          <h3>💱 交易操作 - {{ stockInfo.name }}</h3>
           <div class="trade-panel">
             <div class="trade-section buy-section">
               <h4>买入</h4>
@@ -109,11 +115,36 @@
             </div>
           </div>
         </div>
+
+        <div class="card my-holdings-card">
+          <h3>💼 我的持仓</h3>
+          <div class="my-holdings-list">
+            <div
+              v-for="holding in allHoldings"
+              :key="holding.stock_code"
+              class="my-holding-item"
+              @click="switchToStock(holding.stock_code)"
+            >
+              <div class="holding-info">
+                <span class="holding-name">{{ holding.stock_name }}</span>
+                <span class="holding-code">{{ holding.stock_code }}</span>
+              </div>
+              <div class="holding-details">
+                <span class="holding-shares">{{ holding.shares }}股</span>
+                <span class="holding-value">¥{{ holding.market_value.toFixed(2) }}</span>
+                <span class="holding-percentage">{{ holding.percentage }}%</span>
+              </div>
+            </div>
+            <div v-if="allHoldings.length === 0" class="no-holdings">
+              暂无持仓
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="right-section">
         <div class="card order-book-card">
-          <h3>📋 买卖盘</h3>
+          <h3>📋 买卖盘 - {{ stockInfo.name }}</h3>
           
           <div class="asks-section">
             <div class="section-title">卖出</div>
@@ -189,6 +220,7 @@
             :key="entry.rank"
             class="leaderboard-item"
             :class="`rank-${entry.rank}`"
+            @click="showUserHoldings(entry.username)"
           >
             <div class="leaderboard-rank">
               <span v-if="entry.rank <= 3" class="rank-medal">
@@ -221,6 +253,132 @@
       </div>
     </section>
 
+    <div v-if="userHoldingsModal.show" class="modal-overlay" @click.self="closeUserHoldingsModal">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>📊 {{ userHoldingsModal.username }} 的持仓详情</h3>
+          <button class="modal-close" @click="closeUserHoldingsModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="user-summary">
+            <span class="summary-item">💵 余额: ¥{{ userHoldingsModal.balance.toFixed(2) }}</span>
+            <span class="summary-item">💰 总资产: ¥{{ userHoldingsModal.total_asset.toFixed(2) }}</span>
+          </div>
+          
+          <div class="holdings-detail-list">
+            <div
+              v-for="holding in userHoldingsModal.holdings"
+              :key="holding.stock_code"
+              class="holding-detail-item"
+            >
+              <div class="holding-detail-header">
+                <span class="holding-detail-name">{{ holding.stock_name }}</span>
+                <span class="holding-detail-code">{{ holding.stock_code }}</span>
+              </div>
+              <div class="holding-detail-stats">
+                <div class="stat-row">
+                  <span class="stat-row-label">持股数量:</span>
+                  <span class="stat-row-value">{{ holding.shares }}股</span>
+                </div>
+                <div class="stat-row">
+                  <span class="stat-row-label">当前价格:</span>
+                  <span class="stat-row-value">¥{{ holding.current_price.toFixed(2) }}</span>
+                </div>
+                <div class="stat-row">
+                  <span class="stat-row-label">持仓市值:</span>
+                  <span class="stat-row-value">¥{{ holding.market_value.toFixed(2) }}</span>
+                </div>
+                <div class="stat-row">
+                  <span class="stat-row-label">持仓比例:</span>
+                  <span class="stat-row-value percentage-bar">
+                    <span class="percentage-fill" :style="{ width: holding.percentage + '%' }"></span>
+                    <span class="percentage-text">{{ holding.percentage }}%</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div v-if="userHoldingsModal.holdings.length === 0" class="no-holdings-detail">
+              该用户暂无持仓
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button 
+            v-if="userHoldingsModal.holdings.length > 0 && userHoldingsModal.username !== user.username"
+            class="btn btn-primary btn-follow" 
+            @click="generateFollowPlan"
+            :disabled="generatingPlan"
+          >
+            {{ generatingPlan ? '生成计划中...' : '🚀 一键跟投' }}
+          </button>
+          <button class="btn btn-secondary" @click="closeUserHoldingsModal">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="followPlanModal.show" class="modal-overlay" @click.self="closeFollowPlanModal">
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <h3>📋 跟投计划确认</h3>
+          <button class="modal-close" @click="closeFollowPlanModal">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="plan-summary">
+            <div class="plan-summary-item">
+              <span class="plan-label">跟投目标:</span>
+              <span class="plan-value">{{ followPlanModal.target_username }}</span>
+            </div>
+            <div class="plan-summary-item">
+              <span class="plan-label">可用预算:</span>
+              <span class="plan-value">¥{{ followPlanModal.total_budget.toFixed(2) }}</span>
+            </div>
+            <div class="plan-summary-item">
+              <span class="plan-label">预计总花费:</span>
+              <span class="plan-value highlight">¥{{ followPlanModal.total_cost.toFixed(2) }}</span>
+            </div>
+          </div>
+
+          <div class="plan-items">
+            <h4>购买明细:</h4>
+            <table class="plan-table">
+              <thead>
+                <tr>
+                  <th>股票名称</th>
+                  <th>股票代码</th>
+                  <th>购买价格</th>
+                  <th>购买股数</th>
+                  <th>总金额</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in followPlanModal.items" :key="item.stock_code">
+                  <td>{{ item.stock_name }}</td>
+                  <td>{{ item.stock_code }}</td>
+                  <td>¥{{ item.price.toFixed(2) }}</td>
+                  <td>{{ item.shares }}股</td>
+                  <td>¥{{ item.total_amount.toFixed(2) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div v-if="followPlanError" class="plan-error">
+            ⚠️ {{ followPlanError }}
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button 
+            class="btn btn-success btn-execute" 
+            @click="executeFollowTrade"
+            :disabled="executingTrade"
+          >
+            {{ executingTrade ? '执行中...' : '确认购买' }}
+          </button>
+          <button class="btn btn-secondary" @click="closeFollowPlanModal">取消</button>
+        </div>
+      </div>
+    </div>
+
     <div v-if="toast.message" class="toast" :class="toast.type">
       {{ toast.message }}
     </div>
@@ -233,8 +391,9 @@ import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
 import { getCurrentUser } from '../api/auth'
 import {
-  getStockInfo, getPriceHistory, getOrderBook,
-  buyStock, sellStock, getHoldings, getTrades, getLeaderboard
+  getStockList, getStockInfo, getPriceHistory, getOrderBook,
+  buyStock, sellStock, getHoldings, getAllHoldings, getTrades, getLeaderboard,
+  getUserHoldingsByUsername, generateFollowTradePlan, executeFollowTrade
 } from '../api/stock'
 import { removeToken } from '../utils/auth'
 
@@ -247,6 +406,8 @@ let chartRefreshInterval = null
 let leaderboardRefreshInterval = null
 
 const user = ref({ username: '', balance: 0 })
+const stockList = ref([])
+const selectedStockCode = ref(null)
 const stockInfo = ref({
   name: '',
   code: '',
@@ -255,6 +416,7 @@ const stockInfo = ref({
   available_shares: 0
 })
 const holdings = ref({ shares: 0, market_value: 0 })
+const allHoldings = ref([])
 const orderBook = ref({ bids: [], asks: [] })
 const priceHistory = ref([])
 const previousPrice = ref(null)
@@ -266,6 +428,29 @@ const sellShares = ref(1)
 const trading = ref(false)
 
 const toast = ref({ message: '', type: '' })
+
+const userHoldingsModal = ref({
+  show: false,
+  username: '',
+  balance: 0,
+  total_asset: 0,
+  holdings: []
+})
+const generatingPlan = ref(false)
+
+const followPlanModal = ref({
+  show: false,
+  target_username: '',
+  total_budget: 0,
+  total_cost: 0,
+  items: []
+})
+const executingTrade = ref(false)
+const followPlanError = ref('')
+
+const totalHoldingsValue = computed(() => {
+  return allHoldings.value.reduce((sum, h) => sum + h.market_value, 0)
+})
 
 const buyTotal = computed(() => {
   return buyShares.value * stockInfo.value.current_price
@@ -384,27 +569,43 @@ const updateChart = () => {
   chartInstance.setOption(option)
 }
 
+const fetchStockList = async () => {
+  try {
+    const response = await getStockList()
+    stockList.value = response.data
+    if (stockList.value.length > 0 && !selectedStockCode.value) {
+      selectedStockCode.value = stockList.value[0].code
+    }
+  } catch (error) {
+    console.error('获取股票列表失败:', error)
+  }
+}
+
 const fetchAllData = async () => {
   try {
-    const [userData, stockData, holdingsData, orderBookData, historyData, tradesData, leaderboardData] = await Promise.all([
+    await fetchStockList()
+    
+    const [userData, stockData, holdingsData, orderBookData, historyData, tradesData, leaderboardData, allHoldingsData] = await Promise.all([
       getCurrentUser(),
-      getStockInfo(),
-      getHoldings(),
-      getOrderBook(),
-      getPriceHistory(),
+      getStockInfo(selectedStockCode.value),
+      getHoldings(selectedStockCode.value),
+      getOrderBook(selectedStockCode.value),
+      getPriceHistory(selectedStockCode.value),
       getTrades(10),
-      getLeaderboard()
+      getLeaderboard(),
+      getAllHoldings()
     ])
 
     previousPrice.value = stockInfo.value.current_price
     
     user.value = userData
-    stockInfo.value = stockData
-    holdings.value = holdingsData
-    orderBook.value = orderBookData
-    priceHistory.value = historyData
-    trades.value = tradesData
-    leaderboard.value = leaderboardData
+    stockInfo.value = stockData.data
+    holdings.value = holdingsData.data
+    orderBook.value = orderBookData.data
+    priceHistory.value = historyData.data
+    trades.value = tradesData.data
+    leaderboard.value = leaderboardData.data
+    allHoldings.value = allHoldingsData.data
 
     await nextTick()
     updateChart()
@@ -416,13 +617,13 @@ const fetchAllData = async () => {
 const fetchRealtimeData = async () => {
   try {
     const [stockData, orderBookData] = await Promise.all([
-      getStockInfo(),
-      getOrderBook()
+      getStockInfo(selectedStockCode.value),
+      getOrderBook(selectedStockCode.value)
     ])
 
     previousPrice.value = stockInfo.value.current_price
-    stockInfo.value = stockData
-    orderBook.value = orderBookData
+    stockInfo.value = stockData.data
+    orderBook.value = orderBookData.data
   } catch (error) {
     console.error('获取实时数据失败:', error)
   }
@@ -430,8 +631,8 @@ const fetchRealtimeData = async () => {
 
 const fetchChartData = async () => {
   try {
-    const historyData = await getPriceHistory()
-    priceHistory.value = historyData
+    const historyData = await getPriceHistory(selectedStockCode.value)
+    priceHistory.value = historyData.data
     updateChart()
   } catch (error) {
     console.error('获取图表数据失败:', error)
@@ -440,11 +641,42 @@ const fetchChartData = async () => {
 
 const fetchLeaderboardData = async () => {
   try {
-    const leaderboardData = await getLeaderboard()
-    leaderboard.value = leaderboardData
+    const [leaderboardData, allHoldingsData] = await Promise.all([
+      getLeaderboard(),
+      getAllHoldings()
+    ])
+    leaderboard.value = leaderboardData.data
+    allHoldings.value = allHoldingsData.data
   } catch (error) {
     console.error('获取排行榜数据失败:', error)
   }
+}
+
+const onStockChange = async () => {
+  try {
+    const [stockData, holdingsData, orderBookData, historyData] = await Promise.all([
+      getStockInfo(selectedStockCode.value),
+      getHoldings(selectedStockCode.value),
+      getOrderBook(selectedStockCode.value),
+      getPriceHistory(selectedStockCode.value)
+    ])
+
+    previousPrice.value = stockInfo.value.current_price
+    stockInfo.value = stockData.data
+    holdings.value = holdingsData.data
+    orderBook.value = orderBookData.data
+    priceHistory.value = historyData.data
+
+    await nextTick()
+    updateChart()
+  } catch (error) {
+    console.error('切换股票失败:', error)
+  }
+}
+
+const switchToStock = (stockCode) => {
+  selectedStockCode.value = stockCode
+  onStockChange()
 }
 
 const handleBuy = async () => {
@@ -452,8 +684,8 @@ const handleBuy = async () => {
   
   trading.value = true
   try {
-    await buyStock(buyShares.value)
-    showToast(`成功买入 ${buyShares.value} 股！`, 'success')
+    await buyStock(buyShares.value, selectedStockCode.value)
+    showToast(`成功买入 ${buyShares.value} 股 ${stockInfo.value.name}！`, 'success')
     buyShares.value = 1
     await fetchAllData()
   } catch (error) {
@@ -469,8 +701,8 @@ const handleSell = async () => {
   
   trading.value = true
   try {
-    await sellStock(sellShares.value)
-    showToast(`成功卖出 ${sellShares.value} 股！`, 'success')
+    await sellStock(sellShares.value, selectedStockCode.value)
+    showToast(`成功卖出 ${sellShares.value} 股 ${stockInfo.value.name}！`, 'success')
     sellShares.value = 1
     await fetchAllData()
   } catch (error) {
@@ -478,6 +710,96 @@ const handleSell = async () => {
     showToast(errMsg, 'error')
   } finally {
     trading.value = false
+  }
+}
+
+const showUserHoldings = async (username) => {
+  try {
+    const response = await getUserHoldingsByUsername(username)
+    userHoldingsModal.value = {
+      show: true,
+      username: response.data.username,
+      balance: response.data.balance,
+      total_asset: response.data.total_asset,
+      holdings: response.data.holdings
+    }
+  } catch (error) {
+    const errMsg = error.response?.data?.detail || '获取用户持仓失败'
+    showToast(errMsg, 'error')
+  }
+}
+
+const closeUserHoldingsModal = () => {
+  userHoldingsModal.value = {
+    show: false,
+    username: '',
+    balance: 0,
+    total_asset: 0,
+    holdings: []
+  }
+}
+
+const generateFollowPlan = async () => {
+  generatingPlan.value = true
+  followPlanError.value = ''
+  
+  try {
+    const response = await generateFollowTradePlan(userHoldingsModal.value.username)
+    followPlanModal.value = {
+      show: true,
+      target_username: response.data.target_username,
+      total_budget: response.data.total_budget,
+      total_cost: response.data.total_cost,
+      items: response.data.items
+    }
+    closeUserHoldingsModal()
+  } catch (error) {
+    const errMsg = error.response?.data?.detail || '生成跟投计划失败'
+    showToast(errMsg, 'error')
+  } finally {
+    generatingPlan.value = false
+  }
+}
+
+const closeFollowPlanModal = () => {
+  followPlanModal.value = {
+    show: false,
+    target_username: '',
+    total_budget: 0,
+    total_cost: 0,
+    items: []
+  }
+  followPlanError.value = ''
+}
+
+const executeFollowTrade = async () => {
+  executingTrade.value = true
+  followPlanError.value = ''
+  
+  try {
+    const response = await executeFollowTrade(followPlanModal.value.target_username)
+    
+    showToast(response.data.message, 'success')
+    
+    if (response.data.failed_trades && response.data.failed_trades.length > 0) {
+      const failedMsg = response.data.failed_trades.map(f => `${f.stock_code}: ${f.reason}`).join('; ')
+      followPlanError.value = `部分交易失败: ${failedMsg}`
+    }
+    
+    closeFollowPlanModal()
+    await fetchAllData()
+  } catch (error) {
+    const errMsg = error.response?.data?.detail || '跟投失败'
+    
+    if (errMsg.includes('跟投失败') || errMsg.includes('无法')) {
+      followPlanError.value = errMsg + '，请重新生成计划'
+    } else {
+      showToast(errMsg, 'error')
+      closeFollowPlanModal()
+      await fetchAllData()
+    }
+  } finally {
+    executingTrade.value = false
   }
 }
 
@@ -612,6 +934,31 @@ watch(holdings, (newHoldings) => {
   margin-bottom: 20px;
 }
 
+.stock-selector {
+  margin-bottom: 8px;
+}
+
+.stock-select {
+  padding: 8px 12px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #303133;
+  border: 2px solid #dcdfe6;
+  border-radius: 6px;
+  background-color: white;
+  cursor: pointer;
+  min-width: 200px;
+}
+
+.stock-select:hover {
+  border-color: #c0c4cc;
+}
+
+.stock-select:focus {
+  outline: none;
+  border-color: #409eff;
+}
+
 .stock-info-card h2 {
   color: #303133;
   font-size: 20px;
@@ -722,6 +1069,73 @@ watch(holdings, (newHoldings) => {
 
 .trade-summary strong {
   color: #303133;
+}
+
+.my-holdings-card .my-holdings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.my-holding-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background-color: #f5f7fa;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.my-holding-item:hover {
+  background-color: #e4e7ed;
+}
+
+.holding-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.holding-name {
+  font-weight: 600;
+  color: #303133;
+}
+
+.holding-code {
+  font-size: 12px;
+  color: #909399;
+}
+
+.holding-details {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.holding-shares {
+  color: #606266;
+}
+
+.holding-value {
+  font-weight: 500;
+  color: #303133;
+}
+
+.holding-percentage {
+  padding: 2px 8px;
+  background-color: #409eff;
+  color: white;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.no-holdings {
+  text-align: center;
+  padding: 20px;
+  color: #909399;
+  font-size: 14px;
 }
 
 .right-section {
@@ -885,6 +1299,7 @@ watch(holdings, (newHoldings) => {
   background-color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   transition: transform 0.2s, box-shadow 0.2s;
+  cursor: pointer;
 }
 
 .leaderboard-item:hover {
@@ -986,6 +1401,260 @@ watch(holdings, (newHoldings) => {
   font-size: 14px;
 }
 
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+}
+
+.modal-content {
+  background-color: white;
+  border-radius: 12px;
+  max-width: 500px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+}
+
+.modal-large {
+  max-width: 700px;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.modal-header h3 {
+  margin: 0;
+  color: #303133;
+  font-size: 18px;
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #909399;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+
+.modal-close:hover {
+  color: #606266;
+}
+
+.modal-body {
+  padding: 20px 24px;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid #ebeef5;
+}
+
+.user-summary {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background-color: #f5f7fa;
+  border-radius: 8px;
+}
+
+.summary-item {
+  font-size: 14px;
+  color: #606266;
+}
+
+.holdings-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.holding-detail-item {
+  padding: 16px;
+  background-color: #fafafa;
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
+}
+
+.holding-detail-header {
+  margin-bottom: 12px;
+}
+
+.holding-detail-name {
+  font-weight: 600;
+  color: #303133;
+  margin-right: 8px;
+}
+
+.holding-detail-code {
+  color: #909399;
+  font-size: 13px;
+}
+
+.holding-detail-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.stat-row-label {
+  color: #909399;
+  font-size: 13px;
+}
+
+.stat-row-value {
+  color: #303133;
+  font-weight: 500;
+}
+
+.percentage-bar {
+  position: relative;
+  width: 100px;
+  height: 20px;
+  background-color: #e4e7ed;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.percentage-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background-color: #409eff;
+  border-radius: 10px;
+  transition: width 0.3s;
+}
+
+.percentage-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: white;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.no-holdings-detail {
+  text-align: center;
+  padding: 40px;
+  color: #909399;
+  font-size: 14px;
+}
+
+.btn-follow {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  color: white;
+  padding: 10px 20px;
+  font-weight: 600;
+}
+
+.btn-follow:hover {
+  opacity: 0.9;
+}
+
+.plan-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 16px;
+  background-color: #f5f7fa;
+  border-radius: 8px;
+}
+
+.plan-summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plan-label {
+  font-size: 12px;
+  color: #909399;
+}
+
+.plan-value {
+  font-size: 16px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.plan-value.highlight {
+  color: #409eff;
+}
+
+.plan-items h4 {
+  margin-bottom: 12px;
+  color: #303133;
+}
+
+.plan-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.plan-table th,
+.plan-table td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.plan-table th {
+  background-color: #f5f7fa;
+  font-weight: 600;
+  color: #606266;
+}
+
+.plan-table tr:hover td {
+  background-color: #fafafa;
+}
+
+.plan-error {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background-color: #fef0f0;
+  border: 1px solid #fbc4c4;
+  border-radius: 6px;
+  color: #f56c6c;
+  font-size: 14px;
+}
+
+.btn-execute {
+  padding: 10px 24px;
+  font-weight: 600;
+}
+
 .toast {
   position: fixed;
   top: 80px;
@@ -1031,6 +1700,10 @@ watch(holdings, (newHoldings) => {
   .leaderboard-list {
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   }
+  
+  .plan-summary {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {
@@ -1058,6 +1731,20 @@ watch(holdings, (newHoldings) => {
   
   .leaderboard-list {
     grid-template-columns: 1fr;
+  }
+  
+  .user-summary {
+    flex-direction: column;
+    gap: 8px;
+  }
+  
+  .plan-table {
+    font-size: 12px;
+  }
+  
+  .plan-table th,
+  .plan-table td {
+    padding: 8px;
   }
 }
 </style>
